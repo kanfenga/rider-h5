@@ -1,0 +1,43 @@
+import type { Screen, SessionState } from "./types";
+
+const STORAGE_KEY = "rider_h5_session_v1";
+
+export interface StoredSession {
+  token: string;
+  sessionId: string;
+  candidateId: string;
+  state: SessionState;
+  screen: Screen;
+  channel: string;
+  savedAt: number;
+}
+
+export function loadStoredSession(): StoredSession | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSession;
+    if (!parsed.token || !parsed.state?.session_id || !parsed.state?.candidate_id) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredSession(data: StoredSession): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // storage may be unavailable (private mode / quota); UI still works online.
+  }
+}
+
+export function clearStoredSession(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}

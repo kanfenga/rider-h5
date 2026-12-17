@@ -1,0 +1,9 @@
+node_modules
+.venv
+dist
+playwright-report
+test-results
+.git
+.env
+*.log
+docs/screenshots

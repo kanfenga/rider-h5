@@ -1,0 +1,37 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const isWindows = process.platform === "win32";
+const venvPython = isWindows
+  ? path.join(root, ".venv", "Scripts", "python.exe")
+  : path.join(root, ".venv", "bin", "python");
+const candidates = [
+  process.env.API_PYTHON,
+  venvPython,
+  isWindows ? "python" : "python3",
+  "python",
+].filter(Boolean);
+const python = candidates.find(
+  (candidate) =>
+    candidate === "python" || candidate === "python3" || existsSync(candidate),
+);
+
+if (!python) {
+  console.error("No Python interpreter found. Create .venv and install api/requirements-dev.txt.");
+  process.exit(1);
+}
+
+const pytest = spawn(python, ["-m", "pytest", "-q", ...process.argv.slice(2)], {
+  cwd: root,
+  stdio: "inherit",
+  env: process.env,
+});
+pytest.on("exit", (code) => process.exit(code ?? 1));
+pytest.on("error", (error) => {
+  console.error(`Failed to run pytest with ${python}:`, error.message);
+  process.exit(1);
+});
