@@ -8,6 +8,10 @@
 
 ## 界面预览（390px 宽）
 
+[观看约 60 秒真实操作录屏（WebM）](docs/demo-60s.webm) · [GitHub CI 自动化验证](https://github.com/kanfenga/rider-h5/actions)
+
+录屏从授权同意开始，演示政策问答、七项报名、站点预约及个人信息自助撤回，使用合成数据和本地 mock。
+
 | 授权同意 | 对话与政策问答卡 | 选站点与时段 | 预约结果 |
 | --- | --- | --- | --- |
 | ![授权同意](docs/screenshots/01-consent-390.png) | ![政策问答](docs/screenshots/03-policy-390.png) | ![选站点](docs/screenshots/04-stations-390.png) | ![预约结果](docs/screenshots/05-result-390.png) |
@@ -78,7 +82,7 @@ npm run screenshots
 | 4) 个人信息自助四项功能；撤回后清空本地缓存与会话 | 「我的报名信息」页支持修改保存、下载 JSON 副本、撤回授权并删除、联系人工；撤回后清理 `rider_h5_session_v1` 并回到同意页；E2E 用例 5 与 `test_self_service_export_patch_withdraw` 覆盖 |
 | 5) 375 / 390 / 414 宽度无错位；150% 字体不溢出 | 响应式样式与 150% 字体用例；E2E 用例 8 断言各宽度关键页面 `scrollWidth ≤ clientWidth + 1`；`docs/screenshots/font150-*.png` 附截图 |
 | 6) 断网 10 秒后恢复，会话与进度不丢失 | 前端监听 `online/offline`，离线时保留 localStorage 并禁用输入，恢复后自动拉取会话；E2E 用例 7 真实模拟离线 10 秒并继续完成报名 |
-| 7) 关键流程 E2E，一条命令全绿，附验证记录 | `npm run test:all`：API 11 passed，Playwright 8 passed；详细记录见 [`docs/verification.md`](docs/verification.md) |
+| 7) 关键流程 E2E，一条命令全绿，附验证记录 | `npm run test:all`：API 28 passed，Playwright 13 passed；详细记录见 [`docs/verification.md`](docs/verification.md) |
 
 任务说明书中的功能点也已覆盖：
 
@@ -137,13 +141,13 @@ docs/
 - 撤回授权会删除该候选人的预约、会话、令牌与候选人记录，同时前端清除 localStorage。
 - 手机号 token 化，正文与界面只展示掩码 `138****8000`；`detokenize` 需要员工密钥并填写理由。
 - 对话助手为确定性规则引擎（mock 模式），不调用外部大模型，不存在将个人信息发送到境外 LLM 的路径。
-- 后端为内存存储，重启后数据清空；自动到期清理逻辑未在 mock 中实现（仅记录保存期限）。
+- 后端为内存存储，重启后数据清空；90 天到期后由下一次 API 请求触发清理。客户端在下次打开时清除超过 24 小时未更新或已过保留期的缓存。只使用合成数据，不要填写真实个人信息。未配置 STAFF_KEY 时员工解密默认关闭。未配置 WEBHOOK_SECRET 时进程使用随机演示签名密钥。
 
 ## 已知边界
 
 - 按要求交付 H5；Taro 同源代码出微信小程序为加分项，本次未包含。
 - 后端为任务 2/5 本地联调用的 mock 服务，不替代任务 1/3/5 的真实服务；接口形状按共享契约中的必要字段做了演示实现。
-- 本机没有 Docker 引擎，`docker compose up --build` 未在构建环境内实际执行；Dockerfile / compose 已按本地等价步骤检查，生产静态托管路径通过 uvicorn + `STATIC_DIR=dist` 直接验证。详见验证记录。
+- 本机无 Docker 引擎；初版的 [GitHub CI](https://github.com/kanfenga/rider-h5/actions/runs/50093223197) 已实际构建及启动 Docker Compose，并通过容器 smoke test。新版以对应提交的 CI 运行记录为准。本地生产静态托管路径通过 uvicorn + `STATIC_DIR=dist` 验证。
 - 截图脚本为了展示长页面隐藏了吸顶/悬浮效果（`.app-topbar`、`.composer-shell` 设为 static），不改变产品实现。
 
 ## 验证记录

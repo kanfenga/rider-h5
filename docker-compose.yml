@@ -2,8 +2,8 @@ services:
   app:
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       STATIC_DIR: /app/static
-      WEBHOOK_SECRET: dev-secret-change-me
-      STAFF_KEY: dev-staff-key
+      WEBHOOK_SECRET: "${WEBHOOK_SECRET:-}"
+      STAFF_KEY: "${STAFF_KEY:-}"

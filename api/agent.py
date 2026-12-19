@@ -145,6 +145,27 @@ def append_assistant_message(
 
 def start_session(store: Store, session: dict[str, Any]) -> dict[str, Any]:
     candidate = store.candidates.get(session["candidate_id"])
+    status = (candidate or {}).get("status")
+    if status == "handoff":
+        session["stage"] = "handoff"
+        session["current_field"] = None
+        return append_assistant_message(
+            session,
+            "已为你转接人工客服，请稍候。",
+            quick_replies=[],
+            actions=["handoff"],
+            kind="handoff",
+        )
+    if status == "rejected":
+        session["stage"] = "ended_minor"
+        session["current_field"] = None
+        return append_assistant_message(
+            session,
+            "本次报名已结束。如果你仍有疑问，可以联系人工客服。",
+            quick_replies=[],
+            actions=["end_minor"],
+            kind="end_minor",
+        )
     profile = (candidate or {}).get("profile") or {}
     missing = [field for field in FIELD_ORDER if field not in profile]
     if missing:
@@ -174,9 +195,25 @@ def parse_field(field: str, raw: Any) -> tuple[bool, Any, str]:
         if isinstance(raw, bool):
             return True, raw, ""
         text = str(raw).strip().lower()
-        if any(key in text for key in ("没有", "无", "没", "no", "否")):
+        if text in {"没有", "没", "无", "no", "否", "没有。", "没。", "无。", "否。"}:
             return True, False, ""
-        if any(key in text for key in ("有", "是", "yes", "电动车")):
+        if any(
+            key in text
+            for key in (
+                "没有电动车",
+                "没有电瓶车",
+                "没电动车",
+                "没电瓶车",
+                "无电动车",
+                "没有车",
+                "没车",
+                "不骑电动车",
+                "no ebike",
+                "no e-bike",
+            )
+        ):
+            return True, False, ""
+        if any(key in text for key in ("电动车", "电瓶车", "有", "是", "yes")):
             return True, True, ""
         return False, None, "请回答「有电动车」或「没有」。"
 
@@ -192,11 +229,12 @@ def parse_field(field: str, raw: Any) -> tuple[bool, Any, str]:
         return True, text, ""
 
     if field == "birth_ym":
-        match = re.search(r"(\d{4})\s*(?:[-/.年])\s*(\d{1,2})\s*月?", text)
+        match = re.fullmatch(r"(\d{4})\s*(?:[-/.年])\s*(\d{1,2})\s*月?", text)
         if not match:
             return False, None, "请按「YYYY-MM」告诉我出生年月，例如 1998-06。"
         year, month = int(match.group(1)), int(match.group(2))
-        if not (1940 <= year <= 2015 and 1 <= month <= 12):
+        if not (1940 <= year and 1 <= month <= 12 and
+                (year, month) <= (datetime.now(TZ).year, datetime.now(TZ).month)):
             return False, None, "出生年月看起来不对，请按「YYYY-MM」再试一次，例如 1998-06。"
         return True, f"{year:04d}-{month:02d}", ""
 
@@ -237,8 +275,14 @@ def is_minor(birth_ym: str) -> bool:
     except (ValueError, AttributeError):
         return False
     today = datetime.now(TZ).date()
-    age = today.year - year - ((today.month, today.day) < (month, 1))
-    return age < 18
+    cutoff_year = today.year - 18
+    if year > cutoff_year:
+        return True
+    if year == cutoff_year and month >= today.month:
+        # Only the birth month is known; treat the whole month as uncertain
+        # and conservatively require adult confirmation.
+        return True
+    return False
 
 
 def policy_answer_for(text: str) -> dict[str, Any] | None:
@@ -333,7 +377,10 @@ def handle_message(
             kind="handoff",
         )
 
-    if any(key in content for key in ("转人工", "人工客服", "找人工", "真人")):
+    if any(
+        key in content
+        for key in ("转人工", "人工客服", "找人工", "要人工", "联系人工", "真人客服")
+    ):
         return trigger_handoff(store, session, "user_requested")
 
     policy = policy_answer_for(content)
@@ -428,7 +475,14 @@ def handle_message(
 
     session["stage"] = "completed"
     session["current_field"] = None
-    candidate["status"] = "complete"
+    if candidate.get("status") not in (
+        "handoff",
+        "rejected",
+        "booked",
+        "interviewed",
+        "hired",
+    ):
+        candidate["status"] = "complete"
     store.emit("candidate.completed", {"candidate_id": candidate["id"]})
     return append_assistant_message(
         session,

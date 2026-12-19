@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ApiError, createBooking, requestHandoff, sendMessage } from "../api";
+import { ApiError, createBooking, getSession, requestHandoff, sendMessage } from "../api";
 import { FIELD_LABELS, HOTLINE, HOTLINE_TEL } from "../constants";
 import type { Booking, Message, Policy, SessionState } from "../types";
 import { formatSlot } from "../format";
@@ -88,6 +88,9 @@ export function ChatPage({
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState("");
   const endRef = useRef<HTMLDivElement | null>(null);
+  const supportRef = useRef<HTMLDivElement | null>(null);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+  const prevStageRef = useRef(session.stage);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const locked = session.stage === "handoff" || session.stage === "ended_minor";
@@ -97,7 +100,19 @@ export function ChatPage({
   const quickReplies = locked ? [] : session.quick_replies;
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
+    const previousStage = prevStageRef.current;
+    prevStageRef.current = session.stage;
+    if (session.stage === "handoff" || session.stage === "ended_minor") {
+      supportRef.current?.scrollIntoView({ block: "center" });
+    } else if (
+      session.stage === "completed" &&
+      previousStage !== "completed" &&
+      !session.booking
+    ) {
+      pickerRef.current?.scrollIntoView({ block: "start" });
+    } else {
+      endRef.current?.scrollIntoView({ block: "end" });
+    }
   }, [session.messages.length, session.stage, session.booking?.id, sending]);
 
   useEffect(
@@ -113,7 +128,7 @@ export function ChatPage({
 
   async function submitText(raw: string) {
     const text = raw.trim();
-    if (!text || sending) return;
+    if (!text || sending || handoffing || locked) return;
     if (offline) {
       setError("当前处于离线状态，恢复网络后再继续。");
       return;
@@ -121,12 +136,23 @@ export function ChatPage({
     setSending(true);
     setError("");
     try {
-      const response = await sendMessage(token, session.session_id, text);
+      const response = await sendMessage(token, session.session_id, text, session.current_field);
       onSessionUpdate(response.state);
       setInput("");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onExpired();
+        return;
+      }
+      if (err instanceof ApiError && err.code === "stale_prompt") {
+        try {
+          onSessionUpdate(await getSession(token, session.session_id));
+          setInput("");
+          setError("资料已在其他页面更新，请按最新问题重新作答。");
+        } catch (syncError) {
+          if (syncError instanceof ApiError && syncError.status === 401) onExpired();
+          else setError("同步失败，请刷新后重新回答。");
+        }
         return;
       }
       setError(err instanceof Error ? err.message : "发送失败，请稍后重试。");
@@ -142,7 +168,7 @@ export function ChatPage({
   }
 
   async function handleHandoff() {
-    if (locked || handoffing) return;
+    if (locked || handoffing || sending) return;
     setHandoffing(true);
     setError("");
     try {
@@ -225,10 +251,10 @@ export function ChatPage({
 
   const placeholder = locked
     ? session.stage === "handoff"
-      ? "已转接人工客服，可直接拨打电话"
-      : "本次报名已结束"
+      ? "人工客服接入中"
+      : "报名已结束"
     : session.stage === "completed"
-      ? "继续问政策，或在上方选择站点"
+      ? "继续问政策…"
       : "输入回答…";
 
   const currentFieldLabel = session.current_field
@@ -239,7 +265,7 @@ export function ChatPage({
     <section className="screen chat-screen" aria-label="AI 报名对话">
       <div className="chat-head">
         <div>
-          <h1 className="screen-title">和 AI 助手聊聊</h1>
+          <h1 className="screen-title" tabIndex={-1}>和 AI 助手聊聊</h1>
           <p className="screen-subtitle">不需要登录，回答 7 个问题即可预约</p>
         </div>
         <div className="chat-head-actions">
@@ -247,7 +273,7 @@ export function ChatPage({
             type="button"
             className="ghost-pill"
             onClick={() => void handleHandoff()}
-            disabled={locked || handoffing || offline}
+            disabled={locked || handoffing || sending || offline}
             aria-label="转接人工客服"
             data-testid="handoff-button"
           >
@@ -294,7 +320,7 @@ export function ChatPage({
                   ? `下一项：${currentFieldLabel}`
                   : "正在准备报名问题"}
         </div>
-        <div className="collected-fields" aria-label="已收集字段" data-testid="collected-fields">
+        <div className="collected-fields" role="group" aria-label="已收集字段" data-testid="collected-fields">
           <span className="collected-label">已收集：</span>
           {session.progress.fields.length > 0 ? (
             session.progress.fields.map((field) => (
@@ -347,14 +373,14 @@ export function ChatPage({
       </div>
 
       {quickReplies.length > 0 && (
-        <div className="quick-replies" aria-label="快捷回复">
+        <div className="quick-replies" role="group" aria-label="快捷回复">
           {quickReplies.map((reply) => (
             <button
               key={reply}
               type="button"
               className="quick-chip"
               onClick={() => void submitText(reply)}
-              disabled={sending || offline}
+              disabled={sending || handoffing || offline}
               data-testid="quick-reply"
             >
               {reply}
@@ -364,7 +390,7 @@ export function ChatPage({
       )}
 
       {session.stage === "handoff" && (
-        <div className="support-card card" role="status" data-testid="handoff-card">
+        <div ref={supportRef} className="support-card card" role="status" data-testid="handoff-card">
           <div className="support-icon">
             <Icon name="phone" size={20} />
           </div>
@@ -379,7 +405,7 @@ export function ChatPage({
       )}
 
       {session.stage === "ended_minor" && (
-        <div className="support-card card" role="status" data-testid="minor-card">
+        <div ref={supportRef} className="support-card card" role="status" data-testid="minor-card">
           <div className="support-icon">
             <Icon name="shield" size={20} />
           </div>
@@ -394,15 +420,17 @@ export function ChatPage({
       )}
 
       {session.stage === "completed" && !session.booking && (
-        <StationPicker
-          areaText={
-            typeof session.profile.area_text === "string"
-              ? session.profile.area_text
-              : undefined
-          }
-          subtitle="按你的意向区域和距离排序，选择站点后再选一个可约时段。"
-          onReserve={reserve}
-        />
+        <div ref={pickerRef} className="picker-scroll-anchor">
+          <StationPicker
+            areaText={
+              typeof session.profile.area_text === "string"
+                ? session.profile.area_text
+                : undefined
+            }
+            subtitle="按你的意向区域和距离排序，选择站点后再选一个可约时段。"
+            onReserve={reserve}
+          />
+        </div>
       )}
 
       {session.booking && session.booking.station && (
@@ -449,7 +477,7 @@ export function ChatPage({
               placeholder={placeholder}
               aria-label="输入消息"
               maxLength={500}
-              disabled={locked || offline}
+              disabled={locked || handoffing || offline}
               autoComplete="off"
               data-testid="chat-input"
             />
@@ -457,7 +485,7 @@ export function ChatPage({
               type="button"
               className={`voice-btn ${listening ? "is-listening" : ""}`}
               onClick={toggleVoice}
-              disabled={locked || offline || sending}
+              disabled={locked || handoffing || offline || sending}
               aria-label={listening ? "停止语音输入" : "语音输入"}
               aria-pressed={listening}
               data-testid="voice-btn"
@@ -467,7 +495,7 @@ export function ChatPage({
             <button
               type="submit"
               className="send-btn"
-              disabled={locked || offline || sending || !input.trim()}
+              disabled={locked || handoffing || offline || sending || !input.trim()}
               aria-label="发送"
               data-testid="chat-send"
             >

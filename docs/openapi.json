@@ -50,15 +50,33 @@
       "post": {
         "summary": "Create Agent Session",
         "operationId": "create_agent_session_api_v1_agent_sessions_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SessionCreateIn"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -66,8 +84,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
                   "type": "object",
+                  "additionalProperties": true,
                   "title": "Response Create Agent Session Api V1 Agent Sessions Post"
                 }
               }
@@ -1084,6 +1102,17 @@
       },
       "MessageIn": {
         "properties": {
+          "expected_field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Field"
+          },
           "text": {
             "type": "string",
             "maxLength": 500,
@@ -1228,6 +1257,18 @@
               }
             ],
             "title": "Source Channel"
+          },
+          "consent_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Version"
           }
         },
         "type": "object",

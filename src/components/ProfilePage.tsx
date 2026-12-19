@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   exportMe,
@@ -63,6 +63,54 @@ export function ProfilePage({
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const feedbackRef = useRef<HTMLDivElement | null>(null);
+  const withdrawButtonRef = useRef<HTMLButtonElement | null>(null);
+  const withdrawConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const withdrawCancelRef = useRef<HTMLButtonElement | null>(null);
+  const wasWithdrawOpen = useRef(false);
+
+  useEffect(() => {
+    if (message || error) {
+      feedbackRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [message, error]);
+
+  useEffect(() => {
+    if (showWithdraw) {
+      wasWithdrawOpen.current = true;
+      withdrawCancelRef.current?.focus();
+    } else if (wasWithdrawOpen.current) {
+      wasWithdrawOpen.current = false;
+      withdrawButtonRef.current?.focus();
+    }
+  }, [showWithdraw]);
+
+  useEffect(() => {
+    if (!showWithdraw) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!withdrawing) setShowWithdraw(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [withdrawConfirmRef.current, withdrawCancelRef.current].filter(
+        (element): element is HTMLButtonElement => element !== null && !element.disabled,
+      );
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showWithdraw, withdrawing]);
 
   const changes = useMemo(() => {
     const result: Partial<Record<FieldKey, string | boolean>> = {};
@@ -102,16 +150,7 @@ export function ProfilePage({
     setSaving(true);
     try {
       const me = await patchMe(token, changes);
-      const next: SessionState = {
-        ...session,
-        profile: me.profile,
-        labels: me.labels,
-        progress: me.progress,
-        stage: me.stage,
-        booking: me.booking,
-        consent: me.consent,
-      };
-      onSessionUpdate(next);
+      onSessionUpdate(me.state);
       setBaseline(me.profile);
       setForm(toForm(me.profile));
       setMessage("信息已保存。");
@@ -198,23 +237,25 @@ export function ProfilePage({
           <Icon name="arrow-left" size={20} />
         </button>
         <div>
-          <h1 className="screen-title" id="profile-heading">
+          <h1 className="screen-title" id="profile-heading" tabIndex={-1}>
             我的报名信息
           </h1>
           <p className="screen-subtitle">查看、更正、下载或撤回你的信息</p>
         </div>
       </div>
 
-      {message && (
-        <div className="success-banner" role="status" data-testid="profile-message">
-          <Icon name="check" size={16} /> {message}
-        </div>
-      )}
-      {error && (
-        <div className="error-banner" role="alert" data-testid="profile-error">
-          {error}
-        </div>
-      )}
+      <div ref={feedbackRef} className="feedback-region">
+        {message && (
+          <div className="success-banner" role="status" data-testid="profile-message">
+            <Icon name="check" size={16} /> {message}
+          </div>
+        )}
+        {error && (
+          <div className="error-banner" role="alert" data-testid="profile-error">
+            {error}
+          </div>
+        )}
+      </div>
 
       <div className="card profile-card">
         <div className="card-heading">
@@ -225,7 +266,14 @@ export function ProfilePage({
           下面是你已经提交的信息，可以直接修改后保存。所有数据均为演示数据。
         </p>
 
-        <div className="form-grid">
+        <form
+          id="profile-form"
+          className="form-grid"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSave();
+          }}
+        >
           {FIELD_ORDER.map((field) => {
             const label = FIELD_LABELS[field];
             if (field === "job_type") {
@@ -282,12 +330,12 @@ export function ProfilePage({
               </label>
             );
           })}
-        </div>
+        </form>
 
         <button
-          type="button"
+          type="submit"
+          form="profile-form"
           className="primary-btn"
-          onClick={() => void handleSave()}
           disabled={saving || !hasChanges}
           data-testid="profile-save"
         >
@@ -358,6 +406,7 @@ export function ProfilePage({
         </button>
         {!showWithdraw ? (
           <button
+            ref={withdrawButtonRef}
             type="button"
             className="danger-btn"
             onClick={() => setShowWithdraw(true)}
@@ -366,12 +415,20 @@ export function ProfilePage({
             <Icon name="trash" size={16} /> 撤回授权并删除
           </button>
         ) : (
-          <div className="confirm-panel" role="alertdialog" aria-label="确认撤回授权" data-testid="withdraw-panel">
+          <div
+            className="confirm-panel"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="确认撤回授权"
+            tabIndex={-1}
+            data-testid="withdraw-panel"
+          >
             <p>
               撤回后将删除你的报名信息、预约与会话，且无法恢复。确定要撤回授权吗？
             </p>
             <div className="confirm-actions">
               <button
+                ref={withdrawConfirmRef}
                 type="button"
                 className="danger-btn"
                 onClick={() => void handleWithdraw()}
@@ -381,6 +438,7 @@ export function ProfilePage({
                 {withdrawing ? "正在删除…" : "确认撤回"}
               </button>
               <button
+                ref={withdrawCancelRef}
                 type="button"
                 className="secondary-btn"
                 onClick={() => setShowWithdraw(false)}

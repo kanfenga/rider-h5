@@ -5,13 +5,13 @@
   --surface: #ffffff;
   --ink: #172233;
   --ink-soft: #334155;
-  --muted: #6b7789;
-  --muted-light: #94a3b8;
+  --muted: #4f5d6f;
+  --muted-light: #64748b;
   --line: #e8e2d8;
   --line-strong: #d8d0c4;
   --brand: #f97316;
-  --brand-deep: #ea580c;
-  --brand-ink: #9a3412;
+  --brand-deep: #c2410c;
+  --brand-ink: #7c2d12;
   --brand-soft: #fff4e8;
   --brand-line: #fed7aa;
   --navy: #102a43;
@@ -77,6 +77,11 @@ a {
 :focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+}
+
+.screen-title:focus,
+.hero-title:focus {
+  outline: none;
 }
 
 h1,
@@ -167,7 +172,7 @@ p {
 
 .brand-text small {
   margin-top: 0.12rem;
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: var(--muted);
   letter-spacing: 0.04em;
 }
@@ -186,12 +191,12 @@ p {
   align-items: center;
   gap: 0.35rem;
   max-width: 100%;
-  padding: 0.3rem 0.62rem;
+  padding: 0.35rem 0.65rem;
   border: 1px solid var(--brand-line);
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   font-weight: 700;
   line-height: 1.35;
   text-align: center;
@@ -212,7 +217,7 @@ p {
   background: var(--red-soft);
   border: 1px solid var(--red-line);
   color: var(--red);
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -234,13 +239,16 @@ p {
 
 .notice-close {
   flex: 0 0 auto;
-  width: 1.5rem;
-  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.45rem -0.45rem -0.45rem 0;
   border: none;
   border-radius: 50%;
   background: rgba(6, 95, 70, 0.08);
   color: inherit;
-  font-size: 0.95rem;
+  font-size: 1.1rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -252,8 +260,12 @@ p {
   border-radius: var(--radius-sm);
   background: #fffbeb;
   color: #92400e;
-  font-size: 0.78rem;
-  line-height: 1.5;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.offline-banner .retry-sync {
+  margin-left: 0.35rem;
 }
 
 .app-main {
@@ -262,10 +274,10 @@ p {
 }
 
 .app-footer {
-  padding: 0.6rem 1.1rem calc(1rem + env(safe-area-inset-bottom));
-  color: var(--muted-light);
-  font-size: 0.7rem;
-  line-height: 1.6;
+  padding: 0.6rem 0.9rem calc(1rem + env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.7;
   text-align: center;
 }
 
@@ -277,6 +289,7 @@ p {
   color: var(--brand-deep);
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 /* ---------- Shared screen primitives ---------- */
@@ -306,7 +319,7 @@ p {
 
 .screen-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.35;
@@ -315,15 +328,15 @@ p {
 .screen-subtitle {
   margin: 0.18rem 0 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.5;
 }
 
 .icon-btn {
   display: grid;
   place-items: center;
-  width: 2.35rem;
-  height: 2.35rem;
+  width: 2.75rem;
+  height: 2.75rem;
   flex: 0 0 auto;
   border: 1px solid var(--line);
   border-radius: 50%;
@@ -379,7 +392,7 @@ p {
   min-height: 2.85rem;
   padding: 0.7rem 1rem;
   border-radius: 999px;
-  font-size: 0.92rem;
+  font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.35;
   text-align: center;
@@ -394,7 +407,7 @@ p {
 
 .primary-btn {
   border: none;
-  background: linear-gradient(135deg, #fb923c, #ea580c);
+  background: linear-gradient(135deg, #c2410c, #9a3412);
   color: #fff;
   box-shadow: var(--shadow-lift);
 }
@@ -435,12 +448,13 @@ a.secondary-btn {
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
-  padding: 0.42rem 0.65rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.8rem;
   border: 1px solid var(--brand-line);
   border-radius: 999px;
   background: #fffaf3;
   color: var(--brand-ink);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 700;
   line-height: 1.35;
   white-space: nowrap;
@@ -453,9 +467,13 @@ a.secondary-btn {
 }
 
 .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
   border: none;
   background: none;
-  padding: 0;
+  min-height: 2.75rem;
+  padding: 0.15rem 0.1rem;
   color: var(--brand-deep);
   font-weight: 700;
   text-decoration: underline;
@@ -473,12 +491,8 @@ a.secondary-btn {
   border-radius: var(--radius-sm);
   background: var(--red-soft);
   color: #991b1b;
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-
-.error-banner .link-btn {
-  font-size: inherit;
+  font-size: 0.84rem;
+  line-height: 1.55;
 }
 
 .success-banner {
@@ -490,8 +504,8 @@ a.secondary-btn {
   border-radius: var(--radius-sm);
   background: var(--green-soft);
   color: #065f46;
-  font-size: 0.8rem;
-  line-height: 1.5;
+  font-size: 0.84rem;
+  line-height: 1.55;
 }
 
 .success-banner svg {
@@ -502,15 +516,15 @@ a.secondary-btn {
 .helper-text {
   margin: 0;
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: 0.8rem;
   line-height: 1.55;
 }
 
 .demo-note {
   margin: 0;
   padding: 0 0.4rem;
-  color: var(--muted-light);
-  font-size: 0.72rem;
+  color: var(--muted);
+  font-size: 0.78rem;
   line-height: 1.55;
   text-align: center;
 }
@@ -523,22 +537,27 @@ a.secondary-btn {
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 0.68rem;
+  font-size: 0.74rem;
   font-weight: 800;
   line-height: 1.35;
   white-space: nowrap;
 }
 
 .phone-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.15rem;
   color: var(--brand-deep);
   font-weight: 800;
+  white-space: nowrap;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .loading-line {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.5;
 }
 
@@ -547,7 +566,7 @@ a.secondary-btn {
   border-radius: var(--radius-sm);
   background: #f8fafc;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.55;
 }
 
@@ -582,7 +601,7 @@ a.secondary-btn {
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.06em;
 }
@@ -600,7 +619,7 @@ a.secondary-btn {
   z-index: 1;
   margin: 0;
   color: rgba(255, 255, 255, 0.82);
-  font-size: 0.84rem;
+  font-size: 0.88rem;
   line-height: 1.65;
 }
 
@@ -621,7 +640,7 @@ a.secondary-btn {
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.93);
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   line-height: 1.4;
 }
 
@@ -639,7 +658,7 @@ a.secondary-btn {
   border-radius: 999px;
   background: #fffbeb;
   color: #92400e;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   line-height: 1.4;
 }
@@ -657,7 +676,7 @@ a.secondary-btn {
   position: relative;
   padding-left: 1.05rem;
   color: var(--ink-soft);
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   line-height: 1.65;
 }
 
@@ -680,10 +699,11 @@ a.secondary-btn {
 }
 
 .consent-details summary {
+  padding: 0.5rem 0;
   color: var(--ink-soft);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.6;
   cursor: pointer;
 }
 
@@ -697,7 +717,7 @@ a.secondary-btn {
 .consent-details-body p {
   margin: 0;
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   line-height: 1.7;
 }
 
@@ -706,14 +726,14 @@ a.secondary-btn {
   align-items: flex-start;
   gap: 0.55rem;
   color: var(--ink-soft);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.6;
   cursor: pointer;
 }
 
 .checkbox-row input {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.35rem;
+  height: 1.35rem;
   flex: 0 0 auto;
   margin: 0.15rem 0 0;
   accent-color: var(--brand-deep);
@@ -739,7 +759,7 @@ a.secondary-btn {
 .refuse-panel p {
   margin: 0;
   color: #7c2d12;
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.65;
 }
 
@@ -782,13 +802,13 @@ a.secondary-btn {
   justify-content: space-between;
   gap: 0.5rem;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 600;
 }
 
 .progress-top strong {
   color: var(--ink);
-  font-size: 0.86rem;
+  font-size: 0.9rem;
 }
 
 .progress-track {
@@ -807,7 +827,7 @@ a.secondary-btn {
 
 .progress-meta {
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   line-height: 1.45;
 }
 
@@ -821,7 +841,7 @@ a.secondary-btn {
 
 .collected-label {
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: 0.74rem;
 }
 
 .field-chip {
@@ -830,7 +850,7 @@ a.secondary-btn {
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 700;
   line-height: 1.35;
 }
@@ -838,7 +858,7 @@ a.secondary-btn {
 .field-chip.is-empty {
   border-color: var(--line);
   background: #f8fafc;
-  color: var(--muted-light);
+  color: var(--muted);
   font-weight: 500;
 }
 
@@ -881,7 +901,7 @@ a.secondary-btn {
   max-width: 84%;
   padding: 0.6rem 0.8rem;
   border-radius: 16px;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   line-height: 1.62;
   overflow-wrap: anywhere;
 }
@@ -899,7 +919,7 @@ a.secondary-btn {
 
 .user-bubble {
   border-bottom-right-radius: 5px;
-  background: linear-gradient(135deg, #fb923c, #f97316);
+  background: linear-gradient(135deg, #c2410c, #9a3412);
   color: #fff;
   box-shadow: 0 6px 16px rgba(249, 115, 22, 0.2);
 }
@@ -961,7 +981,7 @@ a.secondary-btn {
   align-items: center;
   gap: 0.25rem;
   color: var(--brand-deep);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 800;
 }
 
@@ -971,13 +991,13 @@ a.secondary-btn {
   border-radius: 999px;
   background: #fff;
   color: var(--muted);
-  font-size: 0.62rem;
+  font-size: 0.68rem;
 }
 
 .policy-title {
   margin: 0;
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   font-weight: 800;
   line-height: 1.45;
 }
@@ -985,7 +1005,7 @@ a.secondary-btn {
 .policy-answer {
   margin: 0;
   color: var(--ink-soft);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.68;
 }
 
@@ -995,7 +1015,7 @@ a.secondary-btn {
   gap: 0.3rem;
   margin: 0;
   color: #92400e;
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   line-height: 1.5;
 }
 
@@ -1009,7 +1029,7 @@ a.secondary-btn {
   padding-top: 0.35rem;
   border-top: 1px dashed rgba(146, 64, 14, 0.25);
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.74rem;
   line-height: 1.55;
 }
 
@@ -1021,12 +1041,13 @@ a.secondary-btn {
 }
 
 .quick-chip {
-  padding: 0.45rem 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.85rem;
   border: 1px solid var(--brand-line);
   border-radius: 999px;
   background: #fffaf3;
   color: var(--brand-ink);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 700;
   line-height: 1.4;
   cursor: pointer;
@@ -1042,6 +1063,7 @@ a.secondary-btn {
   align-items: flex-start;
   gap: 0.7rem;
   border-color: var(--brand-line);
+  scroll-margin-block: 7rem;
 }
 
 .support-icon {
@@ -1057,13 +1079,13 @@ a.secondary-btn {
 
 .support-card h3 {
   margin: 0 0 0.2rem;
-  font-size: 0.92rem;
+  font-size: 0.96rem;
 }
 
 .support-card p {
   margin: 0 0 0.3rem;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   line-height: 1.6;
 }
 
@@ -1079,7 +1101,7 @@ a.secondary-btn {
   gap: 0.4rem;
   margin: 0.35rem 0 0;
   color: var(--ink-soft);
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   line-height: 1.5;
 }
 
@@ -1115,6 +1137,7 @@ a.secondary-btn {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  row-gap: 0.45rem;
 }
 
 .composer-input {
@@ -1123,9 +1146,9 @@ a.secondary-btn {
   padding: 0.65rem 0.85rem;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: #f8fafc;
+  background: #f1f5f9;
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 1rem;
   line-height: 1.45;
   outline: none;
 }
@@ -1135,6 +1158,16 @@ a.secondary-btn {
   background: #fff;
 }
 
+.composer-input:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.composer-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .composer-input:disabled {
   color: var(--muted-light);
 }
@@ -1142,8 +1175,8 @@ a.secondary-btn {
 .voice-btn {
   display: grid;
   place-items: center;
-  width: 2.4rem;
-  height: 2.4rem;
+  width: 2.75rem;
+  height: 2.75rem;
   flex: 0 0 auto;
   border: 1px solid var(--brand-line);
   border-radius: 50%;
@@ -1179,13 +1212,14 @@ a.secondary-btn {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  height: 2.4rem;
-  padding: 0 0.85rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.95rem;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(135deg, #fb923c, #ea580c);
+  background: linear-gradient(135deg, #c2410c, #9a3412);
   color: #fff;
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -1199,13 +1233,13 @@ a.secondary-btn {
 .composer-note {
   padding: 0 0.35rem;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   line-height: 1.5;
 }
 
 .composer-error {
   padding: 0.5rem 0.6rem;
-  font-size: 0.76rem;
+  font-size: 0.8rem;
 }
 
 /* ---------- Station picker ---------- */
@@ -1226,9 +1260,55 @@ a.secondary-btn {
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--brand-ink);
-  font-size: 0.7rem;
+  font-size: 0.74rem;
   font-weight: 700;
   line-height: 1.4;
+}
+
+.picker-head-right {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.card-heading > .picker-head-right {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.picker-refresh {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.picker-updated {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.picker {
+  scroll-margin-top: 6rem;
+}
+
+.picker-scroll-anchor {
+  scroll-margin-top: 6rem;
+}
+
+.feedback-region {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  scroll-margin-top: 6rem;
+}
+
+.feedback-region:empty {
+  display: none;
 }
 
 .station-list {
@@ -1261,7 +1341,8 @@ a.secondary-btn {
   align-items: flex-start;
   gap: 0.55rem;
   width: 100%;
-  padding: 0.7rem;
+  min-height: 2.75rem;
+  padding: 0.75rem;
   border: none;
   background: transparent;
   text-align: left;
@@ -1300,14 +1381,14 @@ a.secondary-btn {
 
 .station-name {
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   font-weight: 800;
   line-height: 1.45;
 }
 
 .station-address {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   line-height: 1.5;
 }
 
@@ -1324,7 +1405,7 @@ a.secondary-btn {
   align-items: center;
   gap: 0.18rem;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.76rem;
 }
 
 .quota-pill {
@@ -1333,7 +1414,7 @@ a.secondary-btn {
   border-radius: 999px;
   background: var(--green-soft);
   color: #047857;
-  font-size: 0.66rem;
+  font-size: 0.7rem;
   font-weight: 700;
   line-height: 1.4;
 }
@@ -1356,7 +1437,7 @@ a.secondary-btn {
   gap: 0.3rem;
   margin-bottom: 0.45rem;
   color: var(--brand-ink);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 800;
 }
 
@@ -1367,12 +1448,13 @@ a.secondary-btn {
 }
 
 .slot-chip {
-  padding: 0.45rem 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.55rem;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: #fff;
   color: var(--ink-soft);
-  font-size: 0.76rem;
+  font-size: 0.8rem;
   line-height: 1.45;
   text-align: center;
   cursor: pointer;
@@ -1397,7 +1479,7 @@ a.secondary-btn {
   border-radius: 10px;
   background: var(--brand-soft);
   color: #7c2d12;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   line-height: 1.5;
 }
 
@@ -1433,20 +1515,20 @@ a.secondary-btn {
 
 .form-label {
   color: var(--ink-soft);
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   font-weight: 700;
   line-height: 1.45;
 }
 
 .text-input {
   width: 100%;
-  min-height: 2.65rem;
+  min-height: 2.75rem;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #fbfaf8;
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 1rem;
   line-height: 1.45;
   outline: none;
 }
@@ -1472,15 +1554,15 @@ a.secondary-btn {
 
 .info-list dt {
   margin: 0;
-  color: var(--muted-light);
-  font-size: 0.66rem;
+  color: var(--muted);
+  font-size: 0.72rem;
   line-height: 1.4;
 }
 
 .info-list dd {
   margin: 0.15rem 0 0;
   color: var(--ink-soft);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 700;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1495,7 +1577,7 @@ a.secondary-btn {
   border-radius: 12px;
   background: var(--brand-soft);
   color: #7c2d12;
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.55;
 }
 
@@ -1546,7 +1628,14 @@ a.secondary-btn {
 
 .result-badge > div:nth-child(2) {
   flex: 1;
-  min-width: 7rem;
+  min-width: 0;
+}
+
+.result-badge-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .result-check {
@@ -1570,7 +1659,7 @@ a.secondary-btn {
 .result-badge p {
   margin: 0.15rem 0 0;
   color: var(--muted);
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   line-height: 1.45;
 }
 
@@ -1587,7 +1676,7 @@ a.secondary-btn {
   align-items: center;
   gap: 0.3rem;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
@@ -1602,7 +1691,7 @@ a.secondary-btn {
 .result-sub {
   margin: 0;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.58;
 }
 
@@ -1634,7 +1723,7 @@ a.secondary-btn {
 
 .arrival-list li {
   color: var(--ink-soft);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   line-height: 1.65;
 }
 
@@ -1666,7 +1755,7 @@ a.secondary-btn {
 .empty-result p {
   margin: 0;
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   line-height: 1.6;
 }
 
@@ -1675,6 +1764,20 @@ a.secondary-btn {
 }
 
 /* ---------- Small screens & motion ---------- */
+
+@media (max-width: 420px) {
+  .composer-form {
+    flex-wrap: wrap;
+  }
+
+  .composer-input {
+    flex: 1 1 100%;
+  }
+
+  .voice-btn {
+    margin-left: auto;
+  }
+}
 
 @media (max-width: 360px) {
   .app-main {
@@ -1699,7 +1802,7 @@ a.secondary-btn {
   }
 
   .send-btn {
-    width: 2.4rem;
+    width: 2.75rem;
     padding: 0;
   }
 

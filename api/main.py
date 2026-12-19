@@ -23,13 +23,14 @@ STATIC_DIR = Path(
         "STATIC_DIR", str(Path(__file__).resolve().parents[1] / "dist")
     )
 )
-STAFF_KEY = os.environ.get("STAFF_KEY", "dev-staff-key")
+STAFF_KEY = os.environ.get("STAFF_KEY", "")
 CONSENT_VERSION = "2025-11"
 AI_IDENTITY = {
     "name": "骑手报名 AI 助手",
     "model": "rules-mock-v1",
     "notice": "本服务由 AI 助手提供，回复仅供参考；重要政策以站点最新公示为准。",
 }
+TERMINAL_STATUSES = {"handoff", "rejected"}
 
 
 class ApiError(Exception):
@@ -50,7 +51,7 @@ app = FastAPI(
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -97,12 +98,63 @@ async def http_exception_handler(
     )
 
 
+@app.exception_handler(Exception)
+async def unexpected_exception_handler(
+    request: Any, exc: Exception
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={
+            "code": "internal_error",
+            "message": "服务器内部错误，请稍后重试。",
+        },
+    )
+
+
+def erase_candidate(candidate_id: str) -> None:
+    with store.lock:
+        for booking_id, booking in list(store.bookings.items()):
+            if booking["candidate_id"] == candidate_id:
+                store.bookings.pop(booking_id, None)
+        for session_id, item in list(store.sessions.items()):
+            if item["candidate_id"] == candidate_id:
+                store.sessions_by_token.pop(item["token"], None)
+                store.sessions.pop(session_id, None)
+        for consent_id, consent in list(store.consents.items()):
+            if consent["candidate_id"] == candidate_id:
+                store.consents.pop(consent_id, None)
+        for handoff_id, handoff in list(store.handoffs.items()):
+            if handoff["candidate_id"] == candidate_id:
+                store.handoffs.pop(handoff_id, None)
+        store.candidates.pop(candidate_id, None)
+        store.events[:] = [event for event in store.events
+                           if event["data"].get("candidate_id") != candidate_id]
+
+
+@app.middleware("http")
+async def protect_private_responses(request: Any, call_next: Any) -> Response:
+    if request.url.path.startswith("/api/"):
+        with store.lock:
+            now = now_iso()
+            for key, candidate in list(store.candidates.items()):
+                if candidate["retention_until"] <= now:
+                    erase_candidate(key)
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def bearer_token(authorization: str | None) -> str:
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization.split(" ", 1)[1].strip()
+    return ""
+
+
 def require_session(
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    token = ""
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization.split(" ", 1)[1].strip()
+    token = bearer_token(authorization)
     session = store.get_session_by_token(token) if token else None
     if session is None:
         raise ApiError(
@@ -114,7 +166,7 @@ def require_session(
 
 
 def require_staff(x_staff_key: str | None = Header(default=None)) -> None:
-    if not x_staff_key or not secrets.compare_digest(x_staff_key, STAFF_KEY):
+    if not STAFF_KEY or not x_staff_key or not secrets.compare_digest(x_staff_key.encode(), STAFF_KEY.encode()):
         raise ApiError(403, "forbidden", "需要员工权限。")
 
 
@@ -133,11 +185,14 @@ def haversine_km(
 
 
 def station_payload(
-    station: dict[str, Any], distance_km: float | None = None
+    station: dict[str, Any],
+    distance_km: float | None = None,
+    *,
+    include_contact: bool = False,
 ) -> dict[str, Any]:
     name = quote(str(station["name"]))
     station_id = station["id"]
-    return {
+    payload = {
         "id": station_id,
         "name": station["name"],
         "address": station["address"],
@@ -153,14 +208,16 @@ def station_payload(
         ),
         "open_quota": store.station_open_quota(station_id),
         "slots": store.station_slots(station_id),
-        "phone_display": station["manager_phone_display"],
-        "virtual_phone": station["manager_virtual_phone"],
         "map_url": (
             "https://uri.amap.com/marker?position="
             f"{station['lng']},{station['lat']}&name={name}"
             "&src=rider-h5&coordinate=gaode&callnative=1"
         ),
     }
+    if include_contact:
+        payload["phone_display"] = station["manager_phone_display"]
+        payload["virtual_phone"] = station["manager_virtual_phone"]
+    return payload
 
 
 def booking_payload(booking: dict[str, Any]) -> dict[str, Any]:
@@ -173,8 +230,23 @@ def booking_payload(booking: dict[str, Any]) -> dict[str, Any]:
         "status": booking["status"],
         "created_at": booking.get("created_at"),
         "updated_at": booking.get("updated_at"),
-        "station": station_payload(station) if station else None,
+        "station": (
+            station_payload(station, include_contact=True) if station else None
+        ),
     }
+
+
+def refresh_sessions(candidate: dict[str, Any]) -> None:
+    """Keep every conversation on the same candidate at the same prompt."""
+    missing = next((key for key in agent.FIELD_ORDER if key not in candidate["profile"]), None)
+    stage = {"handoff": "handoff", "rejected": "ended_minor"}.get(
+        candidate["status"], "collecting" if missing else "completed"
+    )
+    for chat in store.sessions.values():
+        if chat["candidate_id"] != candidate["id"]:
+            continue
+        if chat["stage"] != stage or (stage == "collecting" and chat["current_field"] != missing):
+            agent.start_session(store, chat)
 
 
 def session_payload(session: dict[str, Any]) -> dict[str, Any]:
@@ -252,6 +324,22 @@ def new_candidate_session(
     return session
 
 
+def record_consent(
+    candidate: dict[str, Any], version: str, agreed_at: str
+) -> str:
+    consent_id = new_id("consent")
+    store.consents[consent_id] = {
+        "id": consent_id,
+        "candidate_id": candidate["id"],
+        "version": version,
+        "agreed": True,
+        "agreed_at": agreed_at,
+        "retention_until": candidate["retention_until"],
+        "source_channel": candidate["source_channel"],
+    }
+    return consent_id
+
+
 # ---------------------------------------------------------------------------
 # Request bodies
 # ---------------------------------------------------------------------------
@@ -263,9 +351,11 @@ class ConsentIn(BaseModel):
 class SessionCreateIn(BaseModel):
     candidate_id: str | None = None
     source_channel: str | None = Field(default=None, max_length=80)
+    consent_version: str | None = Field(default=None, max_length=40)
 
 
 class MessageIn(BaseModel):
+    expected_field: str | None = None
     text: str = Field(min_length=1, max_length=500)
 
 
@@ -309,6 +399,12 @@ class DetokenizeIn(BaseModel):
 # ---------------------------------------------------------------------------
 @app.post("/api/v1/consents", status_code=201)
 async def create_consent(body: ConsentIn) -> dict[str, Any]:
+    if body.consent_version != CONSENT_VERSION:
+        raise ApiError(
+            400,
+            "consent_version_mismatch",
+            "授权书版本已更新，请刷新后重新阅读并同意。",
+        )
     with store.lock:
         consent_at = now_iso()
         session = new_candidate_session(
@@ -317,16 +413,9 @@ async def create_consent(body: ConsentIn) -> dict[str, Any]:
             consent_at=consent_at,
         )
         candidate = store.candidates[session["candidate_id"]]
-        consent_id = new_id("consent")
-        store.consents[consent_id] = {
-            "id": consent_id,
-            "candidate_id": candidate["id"],
-            "version": body.consent_version,
-            "agreed": True,
-            "agreed_at": consent_at,
-            "retention_until": candidate["retention_until"],
-            "source_channel": candidate["source_channel"],
-        }
+        consent_id = record_consent(
+            candidate, body.consent_version, consent_at
+        )
         store.emit(
             "candidate.created",
             {
@@ -349,18 +438,55 @@ async def create_consent(body: ConsentIn) -> dict[str, Any]:
 
 
 @app.post("/api/v1/agent/sessions", status_code=201)
-async def create_agent_session(body: SessionCreateIn) -> dict[str, Any]:
+async def create_agent_session(
+    body: SessionCreateIn,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
     with store.lock:
         candidate_id = body.candidate_id
         if candidate_id:
+            actor = store.get_session_by_token(bearer_token(authorization))
+            if actor is None or actor["candidate_id"] != candidate_id:
+                raise ApiError(
+                    401,
+                    "unauthorized",
+                    "缺少或无效的会话令牌，请重新进入报名页。",
+                )
             candidate = store.candidates.get(candidate_id)
             if candidate is None:
                 raise ApiError(404, "candidate_not_found", "候选人不存在。")
+            if (
+                candidate.get("consent_version") != CONSENT_VERSION
+                or not candidate.get("consent_at")
+            ):
+                raise ApiError(
+                    403,
+                    "consent_required",
+                    "请先完成个人信息处理授权后再创建会话。",
+                )
+            if candidate.get("status") in TERMINAL_STATUSES:
+                raise ApiError(
+                    409,
+                    "session_locked",
+                    "当前报名已结束或已转人工，无法重新开始。",
+                )
             session = store.create_session(candidate)
             agent.start_session(store, session)
         else:
-            session = new_candidate_session(body.source_channel or "direct")
+            if body.consent_version != CONSENT_VERSION:
+                raise ApiError(
+                    400,
+                    "consent_required",
+                    "请先阅读并同意当前版本的《个人信息处理授权书》。",
+                )
+            consent_at = now_iso()
+            session = new_candidate_session(
+                body.source_channel or "direct",
+                consent_version=CONSENT_VERSION,
+                consent_at=consent_at,
+            )
             candidate = store.candidates[session["candidate_id"]]
+            record_consent(candidate, CONSENT_VERSION, consent_at)
             store.emit(
                 "candidate.created",
                 {
@@ -385,9 +511,7 @@ async def get_agent_session(
 ) -> dict[str, Any]:
     if session["id"] != session_id:
         raise ApiError(403, "forbidden", "无权访问该会话。")
-    payload = session_payload(session)
-    payload["session_token"] = session["token"]
-    return payload
+    return session_payload(session)
 
 
 @app.post("/api/v1/agent/sessions/{session_id}/messages")
@@ -402,7 +526,10 @@ async def post_agent_message(
     if not content:
         raise ApiError(400, "empty_message", "消息不能为空。")
     with store.lock:
+        if "expected_field" not in body.model_fields_set or body.expected_field != session["current_field"]:
+            raise ApiError(409, "stale_prompt", "报名资料已在其他页面更新，请刷新后重新回答。")
         message = agent.handle_message(store, session, content)
+        refresh_sessions(store.candidates[session["candidate_id"]])
         payload = session_payload(session)
     return {
         "reply": message.get("text", ""),
@@ -424,6 +551,7 @@ async def request_handoff(
         message = agent.trigger_handoff(
             store, session, (body.reason if body else None) or "user_requested"
         )
+        refresh_sessions(store.candidates[session["candidate_id"]])
         payload = session_payload(session)
     return {
         "status": "handoff",
@@ -491,6 +619,8 @@ async def create_booking(
         candidate = store.candidates.get(session["candidate_id"])
         if candidate is None:
             raise ApiError(404, "candidate_not_found", "候选人不存在。")
+        if body.candidate_id is not None and body.candidate_id != candidate["id"]:
+            raise ApiError(403, "forbidden", "报名人与当前会话不一致。")
         if len(agent.progress_fields(candidate.get("profile") or {})) < len(
             agent.FIELD_ORDER
         ):
@@ -556,6 +686,7 @@ async def get_booking(
     booking_id: str,
     session: dict[str, Any] = Depends(require_session),
 ) -> dict[str, Any]:
+    store.expire_bookings()
     booking = store.bookings.get(booking_id)
     if booking is None:
         raise ApiError(404, "booking_not_found", "预约不存在。")
@@ -571,6 +702,7 @@ async def reschedule_booking(
     session: dict[str, Any] = Depends(require_session),
 ) -> dict[str, Any]:
     with store.lock:
+        store.expire_bookings()
         booking = store.bookings.get(booking_id)
         if booking is None:
             raise ApiError(404, "booking_not_found", "预约不存在。")
@@ -581,6 +713,8 @@ async def reschedule_booking(
         candidate = store.candidates.get(session["candidate_id"])
         if candidate is None:
             raise ApiError(404, "candidate_not_found", "候选人不存在。")
+        if candidate["status"] in TERMINAL_STATUSES:
+            raise ApiError(409, "not_eligible", "当前状态无法改约。")
         target_station_id = body.station_id or booking["station_id"]
         station = store.stations.get(target_station_id)
         if station is None:
@@ -598,6 +732,9 @@ async def reschedule_booking(
             if body.slot_start in base_slots():
                 raise ApiError(409, "slot_unavailable", "该时段刚刚约满。")
             raise ApiError(400, "invalid_slot", "预约时段不合法。")
+        store.expire_bookings()
+        if booking["status"] != "booked":
+            raise ApiError(409, "not_active", "原预约已过期，请重新预约。")
         old_station_id = booking["station_id"]
         booking["station_id"] = target_station_id
         booking["slot_start"] = body.slot_start
@@ -623,6 +760,7 @@ async def cancel_booking(
     session: dict[str, Any] = Depends(require_session),
 ) -> dict[str, Any]:
     with store.lock:
+        store.expire_bookings()
         booking = store.bookings.get(booking_id)
         if booking is None:
             raise ApiError(404, "booking_not_found", "预约不存在。")
@@ -634,7 +772,8 @@ async def cancel_booking(
         booking["updated_at"] = now_iso()
         candidate = store.candidates.get(session["candidate_id"])
         if candidate is not None:
-            candidate["status"] = "complete"
+            if candidate["status"] == "booked":
+                candidate["status"] = "complete"
             candidate["station_id"] = None
             candidate["updated_at"] = now_iso()
         session["booking_id"] = None
@@ -690,16 +829,9 @@ async def patch_me(
             if field != "name":
                 candidate[field] = value
         candidate["updated_at"] = now_iso()
-        missing = [
-            field for field in agent.FIELD_ORDER if field not in profile
-        ]
-        if not missing and session["stage"] in ("collecting", "completed"):
-            session["stage"] = "completed"
-            session["current_field"] = None
-            if candidate.get("status") in ("collecting", "complete"):
-                candidate["status"] = "complete"
-        elif missing and session["stage"] == "collecting":
-            session["current_field"] = missing[0]
+        if candidate["status"] == "collecting" and all(key in profile for key in agent.FIELD_ORDER):
+            candidate["status"] = "complete"
+        refresh_sessions(candidate)
         store.emit(
             "candidate.updated",
             {
@@ -707,7 +839,7 @@ async def patch_me(
                 "fields": agent.progress_fields(profile),
             },
         )
-    return me_payload(session)
+    return {**me_payload(session), "state": session_payload(session)}
 
 
 @app.get("/api/v1/me/export")
@@ -748,12 +880,7 @@ async def withdraw_me(
 ) -> dict[str, Any]:
     with store.lock:
         candidate_id = session["candidate_id"]
-        for booking_id, booking in list(store.bookings.items()):
-            if booking["candidate_id"] == candidate_id:
-                store.bookings.pop(booking_id, None)
-        store.sessions.pop(session["id"], None)
-        store.sessions_by_token.pop(session["token"], None)
-        store.candidates.pop(candidate_id, None)
+        erase_candidate(candidate_id)
         store.emit(
             "candidate.updated",
             {"candidate_id": candidate_id, "withdrawn": True},

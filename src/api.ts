@@ -63,6 +63,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(response.status, code, message);
   }
 
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new ApiError(502, "invalid_response", "服务返回异常，请稍后重试。");
+  }
   return data as T;
 }
 
@@ -87,10 +90,11 @@ export function sendMessage(
   token: string,
   sessionId: string,
   text: string,
+  expectedField: FieldKey | null,
 ): Promise<MessageResponse> {
   return request<MessageResponse>(
     `/api/v1/agent/sessions/${encodeURIComponent(sessionId)}/messages`,
-    { method: "POST", token, body: { text } },
+    { method: "POST", token, body: { text, expected_field: expectedField } },
   );
 }
 
@@ -143,8 +147,8 @@ export function getMe(token: string): Promise<MeResponse> {
 export function patchMe(
   token: string,
   payload: Partial<Record<FieldKey, string | boolean>>,
-): Promise<MeResponse> {
-  return request<MeResponse>("/api/v1/me", {
+): Promise<MeResponse & {state: SessionState}> {
+  return request<MeResponse & {state: SessionState}>("/api/v1/me", {
     method: "PATCH",
     token,
     body: payload,

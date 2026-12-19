@@ -2,7 +2,7 @@
 
 任务：ClawHunt 任务 1807「[客户代发] 骑手招聘 Agent 化信息收集平台 · 任务 2/5：求职者端 H5 / 小程序」
 
-验证日期：2026-12-17（Asia/Shanghai）
+验证日期：2026-12-17（Asia/Shanghai，初版历史记录）；2026-12-19 增强版复验见第 7 节。
 
 验证环境：
 
@@ -143,3 +143,26 @@ E2E 用例 8 在 375 / 390 / 414 三个宽度 + `html { font-size: 150% !importa
 - **Taro 微信小程序**：可选加分项，未实现。
 - **内存存储**：mock 服务数据在进程重启后清空；`retention_until` 只是记录，未实现后台到期自动清理。
 - 截图脚本为了长页面展示，将 `.app-topbar` / `.composer-shell` 临时设为 static，避免吸顶元素在整页截图中的覆盖伪影；产品运行时仍为吸顶。
+
+
+## 7. 2026-12-19 增强版复验
+
+在 Windows 11、Edge、项目 Python 虚拟环境中重新运行：
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "msedge"
+npm run test:all
+npm run build
+```
+
+实际结果：API 28 项通过（1 条测试依赖弃用警告）、Playwright 13 项通过、TypeScript 检查与 Vite 生产构建通过。
+
+新增/强化回归覆盖：会话字段并发校验、预约改约及过期名额、取消后断网恢复、个人信息存储期限与缓存清理、语音无法使用时回退文字、接口暂时失败后的同步重试。授权撤回、7 项信息、政策出处、三种屏宽及 150% 字体、真实模拟断网 10 秒等主验收用例继续通过。
+
+交付资料：
+
+- [约 60 秒真实操作演示](demo-60s.webm)，使用本地准备好的 H5 + mock，全部为合成资料。
+- [初版公开版 CI（2accb5d）](https://github.com/kanfenga/rider-h5/actions/runs/50093223197)，API、E2E、构建、Docker Compose 构建启动与容器 smoke test 均成功。
+- [当前提交对应的 CI 与 Docker 验证](https://github.com/kanfenga/rider-h5/actions)，按对应 commit 的实际状态检查。
+
+增强版的候选人及关联数据到期后在下一次 API 请求时清除；客户端超过 24 小时未更新或到保留期时下次打开清理缓存。员工解密在未配置密钥时关闭，容器以非 root 用户运行且默认只绑定本机。真实招聘、真机语音测试、生产环境集成、真实个人信息处理均尚未验证。

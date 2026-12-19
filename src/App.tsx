@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, getSession } from "./api";
 import { ChatPage } from "./components/ChatPage";
 import { ConsentPage } from "./components/ConsentPage";
@@ -36,6 +36,7 @@ function channelFromUrl(): string {
     const raw = (
       params.get("channel") ??
       params.get("source") ??
+      params.get("source_channel") ??
       params.get("ch") ??
       ""
     )
@@ -79,9 +80,12 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [booting, setBooting] = useState(true);
 
+  const revision = useRef(0);
   const offline = !online || syncFailed;
 
   const expireSession = useCallback((reason?: string) => {
+    revision.current++;
+    setSyncFailed(false);
     clearStoredSession();
     setSession(null);
     setToken("");
@@ -91,12 +95,15 @@ export default function App() {
 
   const syncFromServer = useCallback(
     async (activeToken: string, activeSessionId: string) => {
+      const current = ++revision.current;
       try {
         const fresh = await getSession(activeToken, activeSessionId);
+        if (current !== revision.current) return false;
         setSession(fresh);
         setSyncFailed(false);
         return true;
       } catch (err) {
+        if (current !== revision.current) return false;
         if (err instanceof ApiError && err.status === 401) {
           expireSession();
           return false;
@@ -162,6 +169,20 @@ export default function App() {
   }, [channel, screen, session, token]);
 
   useEffect(() => {
+    if (!syncFailed || !online || !token || !session) return;
+    const timer = window.setInterval(() => {
+      void syncFromServer(token, session.session_id);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [online, session, syncFailed, syncFromServer, token]);
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    const heading = document.querySelector<HTMLElement>(".app-main h1");
+    heading?.focus({ preventScroll: true });
+  }, [screen]);
+
+  useEffect(() => {
     const titles: Record<Screen, string> = {
       consent: "骑手报名 · AI 助手",
       chat: "AI 报名对话 · 骑手报名",
@@ -174,22 +195,27 @@ export default function App() {
   function handleConsented(response: ConsentResponse) {
     const state = toSessionState(response);
     setToken(response.session_token);
+    revision.current++;
     setSession(state);
     setScreen("chat");
     setNotice("");
   }
 
   function handleSessionUpdate(state: SessionState) {
+    revision.current++;
     setSession(state);
   }
 
   function handleBookingCreated(booking: Booking) {
     if (!session) return;
+    revision.current++;
     setSession({ ...session, booking });
     setScreen("result");
   }
 
   function handleWithdrawn(messageText: string) {
+    revision.current++;
+    setSyncFailed(false);
     clearStoredSession();
     setSession(null);
     setToken("");
@@ -200,6 +226,12 @@ export default function App() {
   const identityNotice =
     session?.ai_identity?.notice ??
     "本服务由 AI 助手提供，回复仅供参考；重要政策以站点最新公示为准。";
+
+  const retrySync = useCallback(() => {
+    if (!token || !session) return;
+    setSyncFailed(false);
+    void syncFromServer(token, session.session_id);
+  }, [session, syncFromServer, token]);
 
   const currentView = useMemo(() => {
     if (!session || !token) {
@@ -262,6 +294,9 @@ export default function App() {
           <span
             className="ai-badge"
             title={identityNotice}
+            role="note"
+            aria-label={`本服务由 AI 提供。${identityNotice}`}
+            tabIndex={0}
             data-testid="ai-identity"
           >
             <span className="ai-badge-dot" aria-hidden="true" />
@@ -291,7 +326,19 @@ export default function App() {
 
       {offline && (
         <div className="offline-banner" role="status" data-testid="offline-detail">
-          当前网络不可用，已保留你的进度；恢复网络后可继续。
+          {online
+            ? "网络已连接，但服务暂时不可用，进度已保留；系统会自动重试。"
+            : "当前网络不可用，已保留你的进度；恢复网络后可继续。"}
+          {online && syncFailed && (
+            <button
+              type="button"
+              className="link-btn retry-sync"
+              onClick={retrySync}
+              data-testid="retry-sync"
+            >
+              立即重试
+            </button>
+          )}
         </div>
       )}
 

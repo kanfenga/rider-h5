@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+DEMO_SIGNING_KEY = secrets.token_hex(32)
 TZ = timezone(timedelta(hours=8))
 
 
@@ -105,7 +106,7 @@ class Store:
         raw = json.dumps(
             payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
         ).encode("utf-8")
-        secret = os.environ.get("WEBHOOK_SECRET", "dev-secret-change-me")
+        secret = os.environ.get("WEBHOOK_SECRET") or DEMO_SIGNING_KEY
         signature = "sha256=" + hmac.new(
             secret.encode("utf-8"), raw, hashlib.sha256
         ).hexdigest()
@@ -178,7 +179,27 @@ class Store:
             return self.sessions_by_token.get(token)
 
     # ----- stations / bookings -----------------------------------------
+    def expire_bookings(self) -> None:
+        with self.lock:
+            now = datetime.now(TZ)
+            for item in self.bookings.values():
+                if item["status"] != "booked" or datetime.fromisoformat(item["slot_start"]) > now:
+                    continue
+                item.update(status="expired", updated_at=now_iso())
+                candidate = self.candidates.get(item["candidate_id"])
+                if candidate:
+                    candidate.update(station_id=None, updated_at=now_iso())
+                    if candidate["status"] == "booked":
+                        candidate["status"] = "complete"
+                self.emit("booking.expired", {"candidate_id": item["candidate_id"],
+                                              "booking_id": item.get("id"),
+                                              "station_id": item["station_id"]})
+                for session in self.sessions.values():
+                    if session.get("booking_id") == item.get("id"):
+                        session["booking_id"] = None
+
     def station_open_quota(self, station_id: str) -> int:
+        self.expire_bookings()
         station = self.stations[station_id]
         active = sum(
             1
@@ -189,6 +210,7 @@ class Store:
         return max(0, int(station["base_quota"]) - active)
 
     def station_slots(self, station_id: str) -> list[str]:
+        self.expire_bookings()
         booked = {
             booking["slot_start"]
             for booking in self.bookings.values()
@@ -198,6 +220,7 @@ class Store:
         return [slot for slot in base_slots() if slot not in booked]
 
     def active_booking_for_candidate(self, candidate_id: str) -> dict[str, Any] | None:
+        self.expire_bookings()
         for booking in self.bookings.values():
             if (
                 booking["candidate_id"] == candidate_id

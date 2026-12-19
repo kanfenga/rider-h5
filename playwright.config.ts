@@ -9,6 +9,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   use: {
     baseURL: 'http://127.0.0.1:5173',
+    viewport: { width: 390, height: 844 },
     headless: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

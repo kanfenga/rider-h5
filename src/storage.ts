@@ -17,11 +17,18 @@ export function loadStoredSession(): StoredSession | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredSession;
-    if (!parsed.token || !parsed.state?.session_id || !parsed.state?.candidate_id) {
+    if (!parsed.token || !parsed.state?.session_id || !parsed.state?.candidate_id ||
+        parsed.sessionId !== parsed.state.session_id || parsed.candidateId !== parsed.state.candidate_id ||
+        !Array.isArray(parsed.state.messages) || !parsed.state.progress || !parsed.state.profile ||
+        !["chat", "profile", "result", "consent"].includes(parsed.screen) ||
+        (parsed.state.consent?.retention_until && Date.parse(parsed.state.consent.retention_until) <= Date.now()) ||
+        !Number.isFinite(parsed.savedAt) || Date.now() - parsed.savedAt > 24 * 60 * 60 * 1000) {
+      clearStoredSession();
       return null;
     }
     return parsed;
   } catch {
+    clearStoredSession();
     return null;
   }
 }

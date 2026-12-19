@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   cancelBooking,
-  getSession,
   rescheduleBooking,
 } from "../api";
 import { formatDistance, formatSlot } from "../format";
@@ -32,8 +31,56 @@ export function ResultPage({
   const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const feedbackRef = useRef<HTMLDivElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const cancelCancelRef = useRef<HTMLButtonElement | null>(null);
+  const wasConfirmOpen = useRef(false);
 
   const booking = session.booking;
+
+  useEffect(() => {
+    if (message || error) {
+      feedbackRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [message, error]);
+
+  useEffect(() => {
+    if (confirmCancel) {
+      wasConfirmOpen.current = true;
+      cancelCancelRef.current?.focus();
+    } else if (wasConfirmOpen.current) {
+      wasConfirmOpen.current = false;
+      cancelButtonRef.current?.focus();
+    }
+  }, [confirmCancel]);
+
+  useEffect(() => {
+    if (!confirmCancel) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!cancelling) setConfirmCancel(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [cancelConfirmRef.current, cancelCancelRef.current].filter(
+        (element): element is HTMLButtonElement => element !== null && !element.disabled,
+      );
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [confirmCancel, cancelling]);
 
   function handleExpired(errorValue: unknown): boolean {
     if (errorValue instanceof ApiError && errorValue.status === 401) {
@@ -64,16 +111,18 @@ export function ResultPage({
     setError("");
     try {
       await cancelBooking(token, booking.id);
-      const fresh = await getSession(token, session.session_id);
-      onSessionUpdate(fresh);
-      setConfirmCancel(false);
-      setMessage("预约已取消，你可以返回对话重新选择站点和时段。");
     } catch (err) {
       if (handleExpired(err)) return;
       setError(err instanceof Error ? err.message : "取消预约失败，请稍后重试。");
-    } finally {
       setCancelling(false);
+      return;
     }
+    // The cancellation response is authoritative even if the network drops now.
+    onSessionUpdate({ ...session, booking: null });
+    setConfirmCancel(false);
+    setEditing(false);
+    setMessage("预约已取消，你可以返回对话重新选择站点和时段。");
+    setCancelling(false);
   }
 
   return (
@@ -89,7 +138,7 @@ export function ResultPage({
           <Icon name="arrow-left" size={20} />
         </button>
         <div>
-          <h1 className="screen-title" id="result-heading">
+          <h1 className="screen-title" id="result-heading" tabIndex={-1}>
             预约结果
           </h1>
           <p className="screen-subtitle">请核对到站时间与站点信息</p>
@@ -104,16 +153,18 @@ export function ResultPage({
         </button>
       </div>
 
-      {message && (
-        <div className="success-banner" role="status" data-testid="result-message">
-          <Icon name="check" size={16} /> {message}
-        </div>
-      )}
-      {error && (
-        <div className="error-banner" role="alert" data-testid="result-error">
-          {error}
-        </div>
-      )}
+      <div ref={feedbackRef} className="feedback-region">
+        {message && (
+          <div className="success-banner" role="status" data-testid="result-message">
+            <Icon name="check" size={16} /> {message}
+          </div>
+        )}
+        {error && (
+          <div className="error-banner" role="alert" data-testid="result-error">
+            {error}
+          </div>
+        )}
+      </div>
 
       {!booking && (
         <div className="card empty-result" data-testid="result-empty">
@@ -159,10 +210,12 @@ export function ResultPage({
                 <Icon name="check" size={26} />
               </div>
               <div>
-                <h2>预约成功</h2>
+                <div className="result-badge-top">
+                  <h2>预约成功</h2>
+                  <span className="status-pill">已预约</span>
+                </div>
                 <p>预约编号：{booking.id}</p>
               </div>
-              <span className="status-pill">已预约</span>
             </div>
 
             <div className="result-block">
@@ -229,6 +282,7 @@ export function ResultPage({
               </button>
               {!confirmCancel ? (
                 <button
+                  ref={cancelButtonRef}
                   type="button"
                   className="danger-btn"
                   onClick={() => {
@@ -244,12 +298,15 @@ export function ResultPage({
                 <div
                   className="confirm-panel"
                   role="alertdialog"
+                  aria-modal="true"
                   aria-label="确认取消预约"
+                  tabIndex={-1}
                   data-testid="result-cancel-panel"
                 >
                   <p>取消后该时段会释放给其他报名者，确定要取消吗？</p>
                   <div className="confirm-actions">
                     <button
+                      ref={cancelConfirmRef}
                       type="button"
                       className="danger-btn"
                       onClick={() => void handleCancel()}
@@ -259,6 +316,7 @@ export function ResultPage({
                       {cancelling ? "正在取消…" : "确认取消预约"}
                     </button>
                     <button
+                      ref={cancelCancelRef}
                       type="button"
                       className="secondary-btn"
                       onClick={() => setConfirmCancel(false)}

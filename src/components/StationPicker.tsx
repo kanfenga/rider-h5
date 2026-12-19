@@ -30,6 +30,7 @@ export function StationPicker({
   const [selectedSlot, setSelectedSlot] = useState<string>("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -37,6 +38,7 @@ export function StationPicker({
     try {
       const response = await getStations(areaText);
       setStations(response.stations);
+      setUpdatedAt(new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }));
       setSelectedStationId((current) => {
         if (current && response.stations.some((station) => station.id === current)) {
           return current;
@@ -53,6 +55,8 @@ export function StationPicker({
         return firstAvailable?.id ?? "";
       });
     } catch (err) {
+      setStations([]);
+      setSelectedSlot("");
       setLoadError(err instanceof Error ? err.message : "站点加载失败，请重试。");
     } finally {
       setLoading(false);
@@ -65,14 +69,14 @@ export function StationPicker({
 
   useEffect(() => {
     const selected = stations.find((station) => station.id === selectedStationId);
-    if (!selected || selected.open_quota <= 0) {
+    if (!selected || (selected.open_quota <= 0 && selected.id !== initialStationId)) {
       setSelectedSlot("");
       return;
     }
     if (selectedSlot && !selected.slots.includes(selectedSlot)) {
       setSelectedSlot("");
     }
-  }, [stations, selectedStationId, selectedSlot]);
+  }, [stations, selectedStationId, selectedSlot, initialStationId]);
 
   async function handleSubmit() {
     if (!selectedStationId || !selectedSlot || submitting) return;
@@ -98,11 +102,28 @@ export function StationPicker({
           <h2>{title}</h2>
           {subtitle && <p className="card-subtitle">{subtitle}</p>}
         </div>
-        <span className="area-chip">
-          <Icon name="pin" size={14} />
-          {areaText ? areaText : "按距离推荐"}
-        </span>
+        <div className="picker-head-right">
+          <span className="area-chip">
+            <Icon name="pin" size={14} />
+            {areaText ? areaText : "按距离推荐"}
+          </span>
+          <button
+            type="button"
+            className="icon-btn picker-refresh"
+            onClick={() => void load()}
+            disabled={loading || submitting}
+            aria-label="刷新站点名额与可约时段"
+            data-testid="stations-refresh"
+          >
+            <Icon name="refresh" size={16} />
+          </button>
+        </div>
       </div>
+      {updatedAt && (
+        <p className="picker-updated" data-testid="stations-updated">
+          名额更新于 {updatedAt}
+        </p>
+      )}
 
       {loading && <div className="loading-line">正在加载可约站点…</div>}
 
@@ -122,7 +143,8 @@ export function StationPicker({
       <div className="station-list">
         {stations.map((station) => {
           const selected = selectedStationId === station.id;
-          const full = station.open_quota <= 0 || station.slots.length === 0;
+          const full = (station.open_quota <= 0 && station.id !== initialStationId) || station.slots.length === 0;
+          const quotaLabel = full ? "已约满" : station.open_quota === 0 ? "原站可改约" : `剩余名额 ${station.open_quota}`;
           return (
             <div
               key={station.id}
@@ -136,10 +158,10 @@ export function StationPicker({
                   setSelectedSlot("");
                   setError("");
                 }}
-                disabled={full}
+                disabled={full || submitting || loading}
                 aria-pressed={selected}
                 aria-expanded={selected}
-                aria-label={`${station.name}，${full ? "已约满" : `剩余名额 ${station.open_quota}`}`}
+                aria-label={`${station.name}，${station.address}，距你约 ${formatDistance(station.distance_km)}，${quotaLabel}`}
                 data-testid="station-option"
               >
                 <span className="station-radio" aria-hidden="true">
@@ -152,7 +174,7 @@ export function StationPicker({
                     <span className="meta-item">
                       <Icon name="pin" size={13} /> {formatDistance(station.distance_km)}
                     </span>
-                    <span className="quota-pill">{full ? "已约满" : `剩余名额 ${station.open_quota}`}</span>
+                    <span className="quota-pill">{quotaLabel}</span>
                   </span>
                 </span>
               </button>
@@ -162,7 +184,7 @@ export function StationPicker({
                   <div className="slot-title">
                     <Icon name="clock" size={14} /> 可约时段
                   </div>
-                  <div className="slot-grid">
+                  <div className="slot-grid" role="group" aria-label={`${station.name}的可约时段`}>
                     {station.slots.map((slot) => (
                       <button
                         key={slot}
@@ -173,6 +195,7 @@ export function StationPicker({
                           setError("");
                         }}
                         aria-pressed={selectedSlot === slot}
+                        disabled={submitting || loading}
                         data-testid="slot-option"
                       >
                         {formatSlot(slot)}

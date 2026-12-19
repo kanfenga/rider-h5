@@ -72,3 +72,16 @@ export async function checkNoOverflow(page: Page, label: string) {
     `${label} horizontal overflow: ${JSON.stringify(metrics)}`,
   ).toBeLessThanOrEqual(metrics.clientWidth + 1);
 }
+
+export async function expectNotCovered(page: Page, testId: string) {
+  const uncovered = await page.getByTestId(testId).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const x = Math.min(window.innerWidth - 1, Math.max(0, rect.left + rect.width / 2));
+    const y = Math.min(window.innerHeight - 1, Math.max(0, rect.top + rect.height / 2));
+    const top = document.elementFromPoint(x, y);
+    return Boolean(top) && (top === element || element.contains(top) || top.contains(element));
+  });
+  expect(uncovered, `${testId} is covered by another element or outside the viewport`).toBe(
+    true,
+  );
+}
