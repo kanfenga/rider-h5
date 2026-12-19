@@ -166,3 +166,9 @@ npm run build
 - [当前提交对应的 CI 与 Docker 验证](https://github.com/kanfenga/rider-h5/actions)，按对应 commit 的实际状态检查。
 
 增强版的候选人及关联数据到期后在下一次 API 请求时清除；客户端超过 24 小时未更新或到保留期时下次打开清理缓存。员工解密在未配置密钥时关闭，容器以非 root 用户运行且默认只绑定本机。真实招聘、真机语音测试、生产环境集成、真实个人信息处理均尚未验证。
+
+### 验收 3 专项复核：每一屏的 AI 身份标识
+
+`src/App.tsx` 中 `.app-topbar` 位于业务视图切换之外，采用 sticky 顶栏，公共 `data-testid="ai-identity"` 文案为「本服务由 AI 提供 · 可随时转人工」。新增 `e2e/helpers.ts` 的 `expectAiIdentity` 同时断言元素可见、准确文本、整个元素在视口内（ratio=1）、中心点未被其他元素遮挡。
+
+`e2e/app.spec.ts` 在默认手机视口检查授权、拒绝、聊天、政策、站点、结果、个人信息、撤回、离线、未成年人和转人工等状态，并在 375/390/414px 三种宽度、150% 字体下检查授权、聊天、政策、站点、结果、个人信息六个界面。执行 `PLAYWRIGHT_CHANNEL=msedge npm run test:e2e`（PowerShell 设置方式见上），本地 13 项 E2E 全通过。对应公开 CI 同样执行完整 Playwright 回归。

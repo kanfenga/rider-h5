@@ -7,6 +7,7 @@ import {
   checkNoOverflow,
   completeProfile,
   expectNotCovered,
+  expectAiIdentity,
   sendChat,
   startSession,
 } from "./helpers";
@@ -15,7 +16,7 @@ test("完整流程：同意 -> 政策问答 -> 7 项信息 -> 选站预约 -> �
   page,
 }) => {
   await page.goto("/?channel=qr_siming");
-  await expect(page.getByTestId("ai-identity")).toBeVisible();
+  await expectAiIdentity(page);
   await expect(page.getByTestId("ai-identity")).toContainText(
     "本服务由 AI 提供 · 可随时转人工",
   );
@@ -29,6 +30,7 @@ test("完整流程：同意 -> 政策问答 -> 7 项信息 -> 选站预约 -> �
 
   await page.getByTestId("consent-refuse").click();
   await expect(page.getByTestId("refuse-panel")).toBeVisible();
+  await expectAiIdentity(page);
   await expect(page.getByTestId("hotline-link")).toHaveAttribute(
     "href",
     "tel:4008001234",
@@ -38,15 +40,16 @@ test("完整流程：同意 -> 政策问答 -> 7 项信息 -> 选站预约 -> �
   await page.getByTestId("consent-checkbox").check();
   await page.getByTestId("consent-accept").click();
   await expect(page.getByTestId("chat-input")).toBeVisible();
+  await expectAiIdentity(page);
   await expect(page.locator(".chat-head h1")).toBeFocused();
 
   await askPolicy(page);
   await expect(page.getByTestId("progress-count")).toHaveText("0 / 7");
-  await expect(page.getByTestId("ai-identity")).toBeVisible();
+  await expectAiIdentity(page);
 
   await completeProfile(page);
   await expect(page.getByTestId("collected-fields")).toContainText("配送经验");
-  await expect(page.getByTestId("ai-identity")).toBeVisible();
+  await expectAiIdentity(page);
 
   const chosen = await page.getByTestId("slot-option").first().innerText();
   await bookFirstAvailable(page, 0, 0);
@@ -64,7 +67,7 @@ test("完整流程：同意 -> 政策问答 -> 7 项信息 -> 选站预约 -> �
     /uri\.amap\.com\/marker\?position=/,
   );
   await expect(page.getByTestId("result-arrival-notes")).toBeVisible();
-  await expect(page.getByTestId("ai-identity")).toBeVisible();
+  await expectAiIdentity(page);
 });
 
 test("政策问答展示出处与免责声明", async ({ page }) => {
@@ -83,6 +86,7 @@ test("未满 18 周岁会终止报名并给出人工出口", async ({ page }) =>
   await sendChat(page, "2012-01");
   await expect(page.getByTestId("minor-card")).toBeVisible();
   await expect(page.getByTestId("minor-card")).toBeInViewport();
+  await expectAiIdentity(page);
   await expectNotCovered(page, "minor-card");
   await expect(page.getByTestId("minor-card")).toContainText("未满 18 周岁");
   await expect(page.getByTestId("minor-card")).toContainText("400-800-1234");
@@ -94,6 +98,7 @@ test("聊天页转人工后显示接入提示并锁定输入", async ({ page }) 
   await page.getByTestId("handoff-button").click();
   await expect(page.getByTestId("handoff-card")).toBeVisible();
   await expect(page.getByTestId("handoff-card")).toBeInViewport();
+  await expectAiIdentity(page);
   await expectNotCovered(page, "handoff-card");
   await expect(page.getByTestId("handoff-card")).toContainText("人工客服正在接入");
   await expect(page.getByTestId("handoff-card")).toContainText("400-800-1234");
@@ -108,6 +113,7 @@ test("我的信息：修改保存、刷新恢复、下载副本、撤回并清�
   await completeProfile(page);
   await page.getByTestId("open-profile").click();
 
+  await expectAiIdentity(page);
   const areaField = page.getByTestId("field-area_text");
   await expect(areaField).toHaveValue("厦门市思明区");
   await expect(page.getByTestId("profile-save")).toBeDisabled();
@@ -151,6 +157,7 @@ test("我的信息：修改保存、刷新恢复、下载副本、撤回并清�
   await page.getByTestId("profile-withdraw-confirm").click();
   await expect(page.getByTestId("consent-accept")).toBeVisible();
   await expect(page.getByTestId("app-notice")).toContainText("已撤回授权");
+  await expectAiIdentity(page);
   const stored = await page.evaluate(() =>
     window.localStorage.getItem("rider_h5_session_v1"),
   );
@@ -208,6 +215,7 @@ test("断网 10 秒后恢复：进度保留并可以刷新恢复", async ({ page
 
   await context.setOffline(true);
   await expect(page.getByTestId("offline-banner")).toBeVisible();
+  await expectAiIdentity(page);
   await expect(page.getByTestId("chat-input")).toBeDisabled();
   await expect(page.getByTestId("chat-send")).toBeDisabled();
   await page.waitForTimeout(10_000);
@@ -232,6 +240,7 @@ test("150% 字体：375/390/414 宽度下关键页面无横向溢出", async ({ 
     await page.addStyleTag({ content: "html { font-size: 150% !important; }" });
     await expect(page.getByTestId("consent-accept")).toBeVisible();
     await checkNoOverflow(page, `consent@${width}`);
+    await expectAiIdentity(page);
 
     await page.getByTestId("consent-checkbox").check();
     await page.getByTestId("consent-accept").click();
@@ -239,17 +248,22 @@ test("150% 字体：375/390/414 宽度下关键页面无横向溢出", async ({ 
     const inputBox = await page.getByTestId("chat-input").boundingBox();
     expect(inputBox?.width ?? 0).toBeGreaterThan(120);
     await checkNoOverflow(page, `chat@${width}`);
+    await expectAiIdentity(page);
 
     await askPolicy(page);
     await checkNoOverflow(page, `policy@${width}`);
+    await expectAiIdentity(page);
 
     await completeProfile(page);
     await checkNoOverflow(page, `stations@${width}`);
+    await expectAiIdentity(page);
     await bookFirstAvailable(page, 0, 0);
     await checkNoOverflow(page, `result@${width}`);
+    await expectAiIdentity(page);
     await page.getByTestId("result-open-profile").click();
     await expect(page.getByTestId("profile-save")).toBeVisible();
     await checkNoOverflow(page, `profile@${width}`);
+    await expectAiIdentity(page);
 
     await page.evaluate(() => window.localStorage.clear());
   }

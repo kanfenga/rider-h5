@@ -85,3 +85,11 @@ export async function expectNotCovered(page: Page, testId: string) {
     true,
   );
 }
+
+export async function expectAiIdentity(page: Page) {
+  const badge = page.getByTestId("ai-identity");
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText("本服务由 AI 提供 · 可随时转人工");
+  await expect(badge).toBeInViewport({ ratio: 1 });
+  await expectNotCovered(page, "ai-identity");
+}
